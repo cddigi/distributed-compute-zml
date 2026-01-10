@@ -1,0 +1,270 @@
+syntax = "proto3";
+
+package distributed_inference;
+
+option go_package = "github.com/luxa/distributed-compute-zml/proto";
+
+// Tensor message for passing activations between workers
+message Tensor {
+    // Shape dimensions (e.g., [batch_size, seq_len, hidden_dim])
+    repeated int64 shape = 1;
+
+    // Data type (float32, float16, bfloat16, int8, int4)
+    string dtype = 2;
+
+    // Raw tensor data (serialized)
+    bytes data = 3;
+
+    // Optional: device placement hint
+    string device = 4;
+}
+
+// KV Cache state for incremental generation
+message KVCache {
+    // Layer index this cache belongs to
+    int32 layer_index = 1;
+
+    // Key tensor
+    Tensor keys = 2;
+
+    // Value tensor
+    Tensor values = 3;
+
+    // Current sequence position
+    int32 position = 4;
+}
+
+// Request to process a forward pass on assigned layers
+message ForwardRequest {
+    // Unique request identifier
+    string request_id = 1;
+
+    // Input activations from previous worker (or embeddings for first worker)
+    Tensor input_activations = 2;
+
+    // Attention mask
+    Tensor attention_mask = 3;
+
+    // Position IDs for rotary embeddings
+    Tensor position_ids = 4;
+
+    // KV cache states for each layer (empty for prefill)
+    repeated KVCache kv_cache = 5;
+
+    // Whether this is prefill (process full sequence) or decode (single token)
+    bool is_prefill = 6;
+}
+
+// Response containing output activations
+message ForwardResponse {
+    // Request identifier (matches ForwardRequest)
+    string request_id = 1;
+
+    // Output activations to pass to next worker
+    Tensor output_activations = 2;
+
+    // Updated KV cache states
+    repeated KVCache kv_cache = 3;
+
+    // Timing metrics
+    double forward_time_ms = 4;
+
+    // Worker that processed this request
+    string worker_id = 5;
+}
+
+// Worker registration message
+message WorkerInfo {
+    // Unique worker identifier
+    string worker_id = 1;
+
+    // Host address (IP or hostname)
+    string host = 2;
+
+    // Port for gRPC service
+    int32 port = 3;
+
+    // Hardware type (cuda, rocm, metal, cpu)
+    string device_type = 4;
+
+    // Device name (e.g., "NVIDIA RTX 4090", "AMD RX 7900 XTX")
+    string device_name = 5;
+
+    // Available VRAM in GB
+    float vram_gb = 6;
+
+    // Layer range this worker handles [start, end)
+    int32 layer_start = 7;
+    int32 layer_end = 8;
+
+    // Whether worker is the first in pipeline (handles embedding)
+    bool is_first = 9;
+
+    // Whether worker is the last in pipeline (handles lm_head)
+    bool is_last = 10;
+}
+
+// Request to register a worker with the coordinator
+message RegisterRequest {
+    WorkerInfo worker = 1;
+}
+
+message RegisterResponse {
+    // Assigned worker ID (may differ from requested)
+    string assigned_worker_id = 1;
+
+    // Success status
+    bool success = 2;
+
+    // Error message if failed
+    string error_message = 3;
+}
+
+// Heartbeat for health checks
+message HeartbeatRequest {
+    string worker_id = 1;
+
+    // Current load metrics
+    float gpu_utilization = 2;
+    float memory_utilization = 3;
+    int32 pending_requests = 4;
+}
+
+message HeartbeatResponse {
+    bool acknowledged = 1;
+
+    // Commands from coordinator
+    bool should_shutdown = 2;
+    bool should_reload_weights = 3;
+}
+
+// Inference request from client to coordinator
+message InferenceRequest {
+    // Input text prompt
+    string prompt = 1;
+
+    // Maximum tokens to generate
+    int32 max_tokens = 2;
+
+    // Temperature for sampling
+    float temperature = 3;
+
+    // Top-p (nucleus) sampling
+    float top_p = 4;
+
+    // Stop sequences
+    repeated string stop_sequences = 5;
+
+    // Stream tokens as they're generated
+    bool stream = 6;
+}
+
+// Inference response (may be streamed)
+message InferenceResponse {
+    // Generated text (full or partial if streaming)
+    string text = 1;
+
+    // Token IDs generated
+    repeated int32 token_ids = 2;
+
+    // Whether generation is complete
+    bool finished = 3;
+
+    // Finish reason (stop, length, error)
+    string finish_reason = 4;
+
+    // Generation statistics
+    int32 prompt_tokens = 5;
+    int32 completion_tokens = 6;
+    double tokens_per_second = 7;
+}
+
+// Coordinator service - manages workers and routes requests
+service CoordinatorService {
+    // Register a new worker
+    rpc Register(RegisterRequest) returns (RegisterResponse);
+
+    // Worker heartbeat
+    rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+
+    // Client inference request
+    rpc Infer(InferenceRequest) returns (stream InferenceResponse);
+
+    // Get cluster status
+    rpc GetClusterStatus(ClusterStatusRequest) returns (ClusterStatusResponse);
+}
+
+// Worker service - runs on each device
+service WorkerService {
+    // Process forward pass on assigned layers
+    rpc Forward(ForwardRequest) returns (ForwardResponse);
+
+    // Load model weights
+    rpc LoadWeights(LoadWeightsRequest) returns (LoadWeightsResponse);
+
+    // Get worker status
+    rpc GetStatus(StatusRequest) returns (StatusResponse);
+
+    // Shutdown worker
+    rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
+}
+
+// Cluster status messages
+message ClusterStatusRequest {}
+
+message ClusterStatusResponse {
+    // All registered workers
+    repeated WorkerInfo workers = 1;
+
+    // Model information
+    string model_name = 2;
+    int32 total_layers = 3;
+
+    // Pipeline configuration
+    bool pipeline_ready = 4;
+    string pipeline_order = 5;  // JSON array of worker IDs in order
+}
+
+// Weight loading messages
+message LoadWeightsRequest {
+    // Path to weight files
+    string weights_path = 1;
+
+    // Layer range to load [start, end)
+    int32 layer_start = 2;
+    int32 layer_end = 3;
+
+    // Whether to load embedding layer
+    bool load_embedding = 4;
+
+    // Whether to load lm_head
+    bool load_lm_head = 5;
+}
+
+message LoadWeightsResponse {
+    bool success = 1;
+    string error_message = 2;
+
+    // Memory usage after loading
+    float vram_used_gb = 3;
+}
+
+// Status messages
+message StatusRequest {}
+
+message StatusResponse {
+    string worker_id = 1;
+    string status = 2;  // ready, loading, error
+    float gpu_utilization = 3;
+    float memory_utilization = 4;
+    int32 requests_processed = 5;
+}
+
+// Shutdown messages
+message ShutdownRequest {
+    bool force = 1;
+}
+
+message ShutdownResponse {
+    bool success = 1;
+}

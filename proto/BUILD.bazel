@@ -1,0 +1,14 @@
+load("@rules_proto//proto:defs.bzl", "proto_library")
+
+package(default_visibility = ["//visibility:public"])
+
+proto_library(
+    name = "inference_proto",
+    srcs = ["inference.proto"],
+)
+
+# Python gRPC stubs
+# py_proto_library(
+#     name = "inference_py_proto",
+#     deps = [":inference_proto"],
+# )

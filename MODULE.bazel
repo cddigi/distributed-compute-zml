@@ -1,0 +1,137 @@
+"""
+Distributed Compute ZML - Multi-architecture distributed LLM inference
+"""
+
+module(
+    name = "distributed_compute_zml",
+    version = "0.1.0",
+)
+
+# ZML dependency - the core ML inference framework
+bazel_dep(name = "zml")
+git_override(
+    module_name = "zml",
+    remote = "https://github.com/zml/zml.git",
+    commit = "15e68815f493699466d06f711cd240d76c0d8e08",  # Latest master as of 2025-01-10
+    patch_cmds = [
+        # Remove .* from .bazelignore (invalid on Windows)
+        "sed -i '/^\\.\\.*/d' .bazelignore",
+        # Add Windows default condition to CPU runtime select
+        "sed -i 's|\"@platforms//os:linux\": \\[\"@libpjrt_cpu_linux_amd64//:libpjrt_cpu\"\\],|\"@platforms//os:linux\": [\"@libpjrt_cpu_linux_amd64//:libpjrt_cpu\"],\\n        \"//conditions:default\": [],|' runtimes/cpu/BUILD.bazel",
+        # Add Windows to Rust toolchain targets in MODULE.bazel
+        "sed -i 's|\"x86_64-unknown-linux-gnu\",|\"x86_64-unknown-linux-gnu\",\\n        \"x86_64-pc-windows-msvc\",|' MODULE.bazel",
+        # Add Windows to crate_universe supported platforms in MODULE.bazel
+        "sed -i 's|supported_platform_triples = \\[|supported_platform_triples = [\\n        \"x86_64-pc-windows-msvc\",|' MODULE.bazel",
+        # Patch SWIG build to disable PCRE (avoids Windows link errors for pcre2)
+        # Remove @pcre2 dependency and #define HAVE_PCRE from swig.bazel
+        """sed -i 's|deps = \\["@pcre2"\\]|deps = []|g' third_party/org_swig_swig/swig.bazel""",
+        """sed -i '/#define HAVE_PCRE/d' third_party/org_swig_swig/swig.bazel""",
+        # Patch CUDA runtime for Windows - use LoadLibraryA instead of dlopen
+        # This replaces the POSIX-specific dlopen with Windows-compatible LoadLibraryA
+        """cat > runtimes/cuda/zmlxcuda.zig << 'ZIGEOF'
+const std = @import("std");
+const stdx = @import("stdx");
+const builtin = @import("builtin");
+
+// Windows LoadLibraryA declaration
+const HMODULE = *opaque {};
+extern "kernel32" fn LoadLibraryA(lpLibFileName: [*:0]const u8) callconv(.winapi) ?HMODULE;
+
+pub export fn zmlxcuda_dlopen(filename: [*c]const u8, flags: c_int) ?*anyopaque {
+    if (builtin.os.tag == .windows) {
+        // Suppress unused parameter warning
+        _ = flags;
+
+        // Map Linux library names to Windows DLL names
+        const win_replacements: std.StaticStringMap([:0]const u8) = .initComptime(.{
+            .{ "libcublas.so", "cublas64_12.dll" },
+            .{ "libcublas.so.12", "cublas64_12.dll" },
+            .{ "libcublasLt.so", "cublasLt64_12.dll" },
+            .{ "libcublasLt.so.12", "cublasLt64_12.dll" },
+            .{ "libcudart.so", "cudart64_12.dll" },
+            .{ "libcudart.so.12", "cudart64_12.dll" },
+            .{ "libcudnn.so", "cudnn64_9.dll" },
+            .{ "libcudnn.so.9", "cudnn64_9.dll" },
+            .{ "libcufft.so", "cufft64_11.dll" },
+            .{ "libcufft.so.11", "cufft64_11.dll" },
+            .{ "libcupti.so", "cupti64_12.dll" },
+            .{ "libcupti.so.12", "cupti64_12.dll" },
+            .{ "libcusolver.so", "cusolver64_11.dll" },
+            .{ "libcusolver.so.11", "cusolver64_11.dll" },
+            .{ "libcusparse.so", "cusparse64_12.dll" },
+            .{ "libcusparse.so.12", "cusparse64_12.dll" },
+            .{ "libnccl.so", "nccl64_2.dll" },
+            .{ "libnccl.so.2", "nccl64_2.dll" },
+        });
+
+        if (filename) |f| {
+            const name = std.mem.span(f);
+            const basename = std.fs.path.basename(name);
+            const dll_name = win_replacements.get(basename) orelse basename;
+
+            const handle = LoadLibraryA(@ptrCast(dll_name.ptr));
+            return @ptrCast(handle);
+        }
+        return null;
+    } else {
+        // POSIX: Use dlopen
+        const replacements: std.StaticStringMap([:0]const u8) = .initComptime(.{
+            .{ "libcublas.so", "libcublas.so.12" },
+            .{ "libcublasLt.so", "libcublasLt.so.12" },
+            .{ "libcudart.so", "libcudart.so.12" },
+            .{ "libcudnn.so", "libcudnn.so.9" },
+            .{ "libcufft.so", "libcufft.so.11" },
+            .{ "libcupti.so", "libcupti.so.12" },
+            .{ "libcusolver.so", "libcusolver.so.11" },
+            .{ "libcusparse.so", "libcusparse.so.12" },
+            .{ "libnccl.so", "libnccl.so.2" },
+        });
+
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const new_filename: [*c]const u8 = if (filename) |f| blk: {
+            const replacement = replacements.get(std.fs.path.basename(std.mem.span(f))) orelse break :blk f;
+            break :blk stdx.fs.path.bufJoinZ(&buf, &.{
+                stdx.fs.selfSharedObjectDirPath(),
+                replacement,
+            }) catch unreachable;
+        } else null;
+
+        return std.c.dlopen(new_filename, @bitCast(flags));
+    }
+}
+ZIGEOF""",
+    ],
+)
+
+# Zig build rules (must be declared to use @rules_zig in our BUILD files)
+bazel_dep(name = "rules_zig", version = "0.12.2")
+
+# Override patchelf to skip on Windows (patchelf is Linux-only ELF patching tool)
+bazel_dep(name = "patchelf", version = "0.18.0")
+single_version_override(
+    module_name = "patchelf",
+    patch_cmds = [
+        # On Windows, create a no-op bash script that does nothing
+        # (Bazel uses bash from Git for Windows even on Windows)
+        "chmod +w BUILD.bazel",
+        """cat > BUILD.bazel << 'BUILDEOF'
+# patchelf - dummy no-op script for Windows
+# The real patchelf is only needed for ELF binary patching on Linux
+
+genrule(
+    name = "patchelf",
+    outs = ["patchelf_noop"],
+    cmd = "printf '#!/bin/bash\\nexit 0\\n' > $@ && chmod +x $@",
+    executable = True,
+    visibility = ["//visibility:public"],
+)
+BUILDEOF""",
+    ],
+)
+
+# Protocol Buffers for gRPC communication (versions managed by ZML)
+bazel_dep(name = "rules_proto", version = "7.1.0")
+bazel_dep(name = "protobuf", version = "32.0")
+
+# Python for coordinator and scripts
+bazel_dep(name = "rules_python", version = "1.5.3")

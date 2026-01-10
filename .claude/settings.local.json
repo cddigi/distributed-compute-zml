@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv:*)",
+      "Bash(python:*)",
+      "Bash(bazel:*)",
+      "Bash(zig:*)",
+      "Bash(git:*)",
+      "Bash(.\\scripts\\*.ps1:*)",
+      "Bash(powershell:*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(cd:*)",
+      "WebSearch",
+      "Skill(shimmer)"
+    ],
+    "deny": []
+  },
+  "enabledPlugins": {
+    "praescientia-framework@praescientia": true
+  },
+  "extraKnownMarketplaces": {
+    "praescientia": {
+      "source": {
+        "source": "directory",
+        "path": "."
+      }
+    }
+  },
+  "outputStyle": "default",
+  "sandbox": {
+    "network": {
+      "allowedDomains": [
+        "ziglang.org",
+        "github.com",
+        "raw.githubusercontent.com",
+        "huggingface.co"
+      ]
+    }
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "powershell -NoProfile -Command \"Write-Host \\\"$env:USERNAME $(Get-Location)$\\\" -NoNewline\""
+  }
+}

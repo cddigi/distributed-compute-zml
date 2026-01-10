@@ -1,0 +1,65 @@
+# External tools
+tools/cyber.exe
+tools/cyber
+
+# Bazel build outputs
+bazel-*
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+*.egg
+.eggs/
+dist/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# uv
+.uv/
+uv.lock
+
+# Models (large binary files)
+models/
+*.safetensors
+*.bin
+*.gguf
+*.pt
+*.pth
+*.onnx
+
+# IDE/Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.settings/
+*.sublime-*
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and debugging
+*.log
+logs/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Temporary files
+*.tmp
+*.temp
+.cache/

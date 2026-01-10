@@ -1,0 +1,46 @@
+[project]
+name = "distributed-compute-zml"
+version = "0.1.0"
+description = "Distributed LLM inference across heterogeneous GPU architectures using ZML"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Apache-2.0"}
+
+dependencies = [
+    # Model loading and quantization
+    "torch>=2.0.0",
+    "transformers>=4.40.0",
+    "bitsandbytes>=0.43.0",
+    "safetensors>=0.4.0",
+    "accelerate>=0.30.0",
+    # HuggingFace Hub
+    "huggingface-hub>=0.23.0",
+    # Tokenization
+    "tokenizers>=0.19.0",
+    # gRPC for coordinator
+    "grpcio>=1.60.0",
+    "grpcio-tools>=1.60.0",
+    "protobuf>=4.25.0",
+    # Utilities
+    "tqdm>=4.66.0",
+    "numpy>=1.24.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.4.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

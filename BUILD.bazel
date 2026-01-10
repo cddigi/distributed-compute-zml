@@ -1,0 +1,9 @@
+# Root BUILD.bazel for Distributed Compute ZML
+
+package(default_visibility = ["//visibility:public"])
+
+# Export all configuration files
+exports_files([
+    "MODULE.bazel",
+    ".bazelrc",
+])

@@ -1,0 +1,47 @@
+# Distributed Compute ZML - Bazel Configuration
+
+# Common settings
+common --enable_bzlmod
+build --incompatible_enable_cc_toolchain_resolution
+
+# Release configuration - optimized build
+build:release --compilation_mode=opt
+build:release -c opt
+
+# Debug configuration - debug symbols
+build:debug --compilation_mode=dbg
+build:debug -c dbg
+
+# Architecture-specific configurations for ZML
+# ZML uses: cpu, cuda, rocm, tpu, neuron flags
+
+# NVIDIA CUDA
+build:cuda --@zml//runtimes:cuda=true
+build:cuda --@zml//runtimes:rocm=false
+
+# AMD ROCm
+build:rocm --@zml//runtimes:cuda=false
+build:rocm --@zml//runtimes:rocm=true
+
+# CPU fallback (no GPU acceleration)
+build:cpu --@zml//runtimes:cuda=false
+build:cpu --@zml//runtimes:rocm=false
+
+# Windows-specific settings
+build:windows --enable_runfiles
+startup --windows_enable_symlinks
+
+# MSVC compiler compatibility flags for LLVM
+# /permissive enables permissive mode (less strict C++ conformance)
+# /Zc:twoPhase- helps with template name lookup issues in older codebases
+build --host_cxxopt=/permissive
+build --cxxopt=/permissive
+build --host_cxxopt=/Zc:twoPhase-
+build --cxxopt=/Zc:twoPhase-
+
+# Try to help repository rules find Python on Windows
+# Note: uv-managed Python may not be in PATH; use --repo_env=PATH to include it
+build --repo_env=PATH
+
+# Try importing user-specific settings
+try-import %workspace%/user.bazelrc

@@ -1,0 +1,16 @@
+﻿bazel : Computing main repo mapping: 
+At line:1 char:36
++ ... ompute-zml; bazel build --config=release --config=cuda --verbose_fail ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Computing main repo mapping: :Str 
+   ing) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Loading: 
+Loading: 1 packages loaded
+ERROR: No repository visible as '@zml++non_module_deps+org_swig_swig' from 
+main repository
+INFO: Elapsed time: 2.506s
+INFO: 0 processes.
+ERROR: Build did NOT complete successfully
+

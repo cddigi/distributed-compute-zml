@@ -1,0 +1,28 @@
+﻿
+> ERROR: C:/users/donle/_bazel_donle/7i7w2i5n/external/zml++xla+llvm-raw/utils/
+bazel/configure.bzl:46:13: An error occurred during the fetch of repository 
+'zml++llvm+llvm-project':
+     Traceback (most recent call last):
+  	File "C:/users/donle/_bazel_donle/7i7w2i5n/external/zml++xla+llvm-raw/utils/
+bazel/configure.bzl", line 151, column 25, in _llvm_configure_impl
+  		_overlay_directories(repository_ctx)
+  	File "C:/users/donle/_bazel_donle/7i7w2i5n/external/zml++xla+llvm-raw/utils/
+bazel/configure.bzl", line 46, column 13, in _overlay_directories
+  		fail("Failed to find python3 binary")
+> Error in fail: Failed to find python3 binary
+> ERROR: no such package '@@zml++llvm+llvm-project//mlir': Failed to find 
+python3 binary
+> ERROR: 
+C:/users/donle/_bazel_donle/7i7w2i5n/external/zml+/mlir/BUILD.bazel:4:11: 
+@@zml+//mlir:c depends on @@zml++llvm+llvm-project//mlir:CAPITransforms in 
+repository @@zml++llvm+llvm-project which failed to fetch. no such package 
+'@@zml++llvm+llvm-project//mlir': Failed to find python3 binary
+> ERROR: Analysis of target '//worker:worker' failed; build aborted: Analysis 
+failed
+  INFO: Elapsed time: 3.270s, Critical Path: 0.01s
+  INFO: 1 process: 1 internal.
+> ERROR: Build did NOT complete successfully
+  FAILED: 
+
+
+

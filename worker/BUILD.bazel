@@ -1,0 +1,26 @@
+load("@rules_zig//zig:defs.bzl", "zig_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+# Main worker binary
+zig_binary(
+    name = "worker",
+    main = "src/main.zig",
+    deps = [
+        "@zml//async",
+        "@zml//zml",
+        "@zml//stdx",
+    ],
+)
+
+# Test binary for development
+zig_binary(
+    name = "worker_test",
+    main = "src/main.zig",
+    testonly = True,
+    deps = [
+        "@zml//async",
+        "@zml//zml",
+        "@zml//stdx",
+    ],
+)
