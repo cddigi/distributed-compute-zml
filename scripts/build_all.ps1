@@ -37,7 +37,14 @@ try {
     function Write-LogError { param($Message) Write-Host "[ERROR] $Message" -ForegroundColor Red }
 
     # Ensure Python is available for LLVM/XLA configure (required by Bazel repository rules)
-    # First check if uv has a managed Python we can use
+    # First add venv Scripts directory to PATH (contains python3.exe)
+    $VenvScripts = Join-Path $ProjectRoot ".venv\Scripts"
+    if (Test-Path $VenvScripts) {
+        $env:PATH = "$VenvScripts;$env:PATH"
+        Write-LogInfo "Added venv Scripts to PATH: $VenvScripts"
+    }
+
+    # Also check if uv has a managed Python we can use
     $UvPythonPath = $null
     if (Get-Command uv -ErrorAction SilentlyContinue) {
         # Get the Python path from uv

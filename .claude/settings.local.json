@@ -12,9 +12,14 @@
       "WebFetch(domain:raw.githubusercontent.com)",
       "Bash(cd:*)",
       "WebSearch",
-      "Skill(shimmer)"
+      "Skill(shimmer)",
+      "WebFetch(domain:api.github.com)"
     ],
     "deny": []
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "powershell -NoProfile -Command \"Write-Host \\\"$env:USERNAME@$env:COMPUTERNAME:$(Get-Location)$\\\" -NoNewline\""
   },
   "enabledPlugins": {
     "praescientia-framework@praescientia": true
@@ -37,9 +42,5 @@
         "huggingface.co"
       ]
     }
-  },
-  "statusLine": {
-    "type": "command",
-    "command": "powershell -NoProfile -Command \"Write-Host \\\"$env:USERNAME $(Get-Location)$\\\" -NoNewline\""
   }
 }

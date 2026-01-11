@@ -1,9 +1,0 @@
-Computing main repo mapping: 
-Loading: 
-Loading: 0 packages loaded
-WARNING: Target pattern parsing failed.
-ERROR: Skipping '/worker:worker': invalid package name '/worker': package names may not start with '/' (perhaps you meant ":worker"?)
-ERROR: invalid package name '/worker': package names may not start with '/' (perhaps you meant ":worker"?)
-INFO: Elapsed time: 0.211s
-INFO: 0 processes.
-ERROR: Build did NOT complete successfully

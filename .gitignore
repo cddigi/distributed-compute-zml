@@ -6,6 +6,10 @@ tools/cyber
 bazel-*
 build/
 
+# Build/debug output files (root level)
+/*.txt
+nul
+
 # Python
 __pycache__/
 *.py[cod]

@@ -12,8 +12,10 @@ bazel_dep(name = "zml")
 git_override(
     module_name = "zml",
     remote = "https://github.com/zml/zml.git",
-    commit = "15e68815f493699466d06f711cd240d76c0d8e08",  # Latest master as of 2025-01-10
+    commit = "15e68815f493699466d06f711cd240d76c0d8e08",  # Latest master as of 2025-01-10 - v2 patch
     patch_cmds = [
+        # Force cache invalidation v17
+        "echo 'patch_v17' > /dev/null",
         # Remove .* from .bazelignore (invalid on Windows)
         "sed -i '/^\\.\\.*/d' .bazelignore",
         # Add Windows default condition to CPU runtime select
@@ -26,6 +28,100 @@ git_override(
         # Remove @pcre2 dependency and #define HAVE_PCRE from swig.bazel
         """sed -i 's|deps = \\["@pcre2"\\]|deps = []|g' third_party/org_swig_swig/swig.bazel""",
         """sed -i '/#define HAVE_PCRE/d' third_party/org_swig_swig/swig.bazel""",
+        # Fix LLVM TrailingObjects template friend declaration for MSVC 14.50 (VS 2024)
+        # MSVC 2024 is strict about "friend class X" when X is a template
+        # We patch ZML to patch XLA to patch LLVM - done via sed commands after ZML clones XLA
+        # Step 1: Create the LLVM patch file in XLA's third_party/llvm/ directory (via patch applied to XLA)
+        """cat > third_party/xla/patches/0002-LLVM-MSVC-TrailingObjects-fix.patch << 'PATCHEOF'
+diff --git a/third_party/llvm/msvc_trailing_objects.patch b/third_party/llvm/msvc_trailing_objects.patch
+new file mode 100644
+--- /dev/null
++++ b/third_party/llvm/msvc_trailing_objects.patch
+@@ -0,0 +1,19 @@
++--- a/llvm/lib/Support/TrieRawHashMap.cpp
+++++ b/llvm/lib/Support/TrieRawHashMap.cpp
++@@ -102,7 +102,7 @@ class TrieSubtrie
++   unsigned NumBits = 0;
++   unsigned Size = 0;
++   friend class llvm::ThreadSafeTrieRawHashMapBase;
++-  friend class TrailingObjects;
+++  friend TrailingObjects;
++
++ public:
++   /// Linked list for ownership of tries. The pointer is owned by TrieSubtrie.
++@@ -155,6 +155,6 @@ class ThreadSafeTrieRawHashMapBase::Impl
++
++ private:
++-  friend class TrailingObjects;
+++  friend TrailingObjects;
++
++   ImplType(size_t StartBit, size_t NumBits) {
++     ::new (getRoot()) TrieSubtrie(StartBit, NumBits);
+PATCHEOF""",
+        # Step 2: Modify XLA's workspace.bzl to include the new LLVM patch (via patch applied to XLA)
+        """cat > third_party/xla/patches/0003-Add-MSVC-patch-to-LLVM.patch << 'PATCHEOF'
+diff --git a/third_party/llvm/workspace.bzl b/third_party/llvm/workspace.bzl
+--- a/third_party/llvm/workspace.bzl
++++ b/third_party/llvm/workspace.bzl
+@@ -22,6 +22,7 @@ def repo(name):
+             "//third_party/llvm:mathextras.patch",
+             "//third_party/llvm:toolchains.patch",
+             "//third_party/llvm:zstd.patch",
++            "//third_party/llvm:msvc_trailing_objects.patch",
+         ],
+         link_files = {"//third_party/llvm:run_lit.sh": "mlir/run_lit.sh"},
+     )
+PATCHEOF""",
+        # Step 3: Add both new patches to ZML's XLA patch list
+        # Note: Original patch filename has typo "male" instead of "make"
+        """sed -i 's|"third_party/xla/patches/0001-PjRT-C-API-male-header-C-compliant-for-PJRT-FFI-exte.patch"|"third_party/xla/patches/0001-PjRT-C-API-male-header-C-compliant-for-PJRT-FFI-exte.patch",\\n            "third_party/xla/patches/0002-LLVM-MSVC-TrailingObjects-fix.patch",\\n            "third_party/xla/patches/0003-Add-MSVC-patch-to-LLVM.patch"|' third_party/xla/repo.bzl""",
+        # Fix SentencePiece bundled Abseil namespace conflict with external Abseil
+        # MSVC errors with C2872 'internal': ambiguous symbol between absl::internal and absl::lts_*::internal
+        # Step 1: Create a properly formatted patch file to fix str_split.h
+        # The fix: fully qualify internal::Splitter as ::absl::internal::Splitter
+        """cat > third_party/com_google_sentencepiece/str_split_fix.patch << 'PATCHEOF'
+--- a/third_party/absl/strings/str_split.h
++++ b/third_party/absl/strings/str_split.h
+@@ -68,16 +68,16 @@ StringType StrJoin(const Range& range, absl::string_view separator) {
+ // reference is returned, it will be invalidated by any operation that may
+ // reallocate the underlying data, such as calls to push_back or pop_back.
+ template <typename Delimiter>
+-internal::Splitter<typename internal::SelectDelimiter<Delimiter>::type,
++::absl::internal::Splitter<typename ::absl::internal::SelectDelimiter<Delimiter>::type,
+                    absl::AllowEmpty>
+-StrSplit(absl::string_view text, Delimiter d) {
+-  return internal::Splitter<typename internal::SelectDelimiter<Delimiter>::type,
++StrSplit(absl::string_view text, Delimiter d) {
++  return ::absl::internal::Splitter<typename ::absl::internal::SelectDelimiter<Delimiter>::type,
+                             absl::AllowEmpty>(text,
+-                                              internal::SelectDelimiter<Delimiter>::Select(d), absl::AllowEmpty());
++                                              ::absl::internal::SelectDelimiter<Delimiter>::Select(d), absl::AllowEmpty());
+ }
+
+ template <typename Delimiter, typename Pred>
+-internal::Splitter<typename internal::SelectDelimiter<Delimiter>::type, Pred>
++::absl::internal::Splitter<typename ::absl::internal::SelectDelimiter<Delimiter>::type, Pred>
+ StrSplit(absl::string_view text, Delimiter d, Pred p) {
+-  return internal::Splitter<typename internal::SelectDelimiter<Delimiter>::type,
+-                            Pred>(text, internal::SelectDelimiter<Delimiter>::Select(d), p);
++  return ::absl::internal::Splitter<typename ::absl::internal::SelectDelimiter<Delimiter>::type,
++                            Pred>(text, ::absl::internal::SelectDelimiter<Delimiter>::Select(d), p);
+ }
+PATCHEOF""",
+        # Step 2: Rewrite repo.bzl to include patches attribute (sed pattern matching unreliable on Windows)
+        """cat > third_party/com_google_sentencepiece/repo.bzl << 'REPOBZL'
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+def repo():
+    http_archive(
+        name = "com_google_sentencepiece",
+        url = "https://github.com/google/sentencepiece/releases/download/v0.2.1/sentencepiece-0.2.1.tar.gz",
+        strip_prefix = "sentencepiece-0.2.1/sentencepiece",
+        sha256 = "8138cec27c2f2282f4a34d9a016e3374cd40e5c6e9cb335063db66a0a3b71fad",
+        patches = ["//third_party/com_google_sentencepiece:str_split_fix.patch"],
+        build_file = "//third_party/com_google_sentencepiece:sentencepiece.bazel",
+    )
+REPOBZL""",
         # Patch CUDA runtime for Windows - use LoadLibraryA instead of dlopen
         # This replaces the POSIX-specific dlopen with Windows-compatible LoadLibraryA
         """cat > runtimes/cuda/zmlxcuda.zig << 'ZIGEOF'
@@ -38,9 +134,8 @@ const HMODULE = *opaque {};
 extern "kernel32" fn LoadLibraryA(lpLibFileName: [*:0]const u8) callconv(.winapi) ?HMODULE;
 
 pub export fn zmlxcuda_dlopen(filename: [*c]const u8, flags: c_int) ?*anyopaque {
+    // Note: flags is only used in the POSIX branch (for dlopen), not on Windows
     if (builtin.os.tag == .windows) {
-        // Suppress unused parameter warning
-        _ = flags;
 
         // Map Linux library names to Windows DLL names
         const win_replacements: std.StaticStringMap([:0]const u8) = .initComptime(.{
